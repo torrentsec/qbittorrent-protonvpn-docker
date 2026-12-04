@@ -1,0 +1,13 @@
+# Bazarr: fetches subtitles for what Sonarr and Radarr manage.
+# Toggle: add "bazarr" (or "all") to COMPOSE_PROFILES in .env.
+services:
+  bazarr:
+    extends: { file: services/_base.yaml, service: lsio }
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    profiles: [bazarr, all]
+    ports:
+      - ${BIND_ADDRESS:-127.0.0.1}:6767:6767
+    volumes:
+      - ${CONFIG_DIR:-./config}/bazarr:/config
+      - ${DATA_DIR:-./data}/media:/data/media

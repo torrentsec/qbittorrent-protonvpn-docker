@@ -1,12 +1,14 @@
 # Secrets
 .env
-config.toml
-auth.txt
-wireguard.conf
-protonvpn-*.conf
+*.conf
 *.ovpn
+auth.txt
 
 # Runtime data created by the containers
+config/
+data/
+
+# Paths used by older versions of this repo
 qbittorrent/
 gluetun/
 downloads/

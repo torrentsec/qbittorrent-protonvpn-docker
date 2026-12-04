@@ -1,0 +1,24 @@
+# Shared templates. Not a runnable module: service files pull these in with
+# `extends`, and compose.yaml does not include this file.
+services:
+  # Settings every container gets.
+  base:
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    labels:
+      # Only containers carrying this label are touched by the optional
+      # watchtower module.
+      com.centurylinklabs.watchtower.enable: "true"
+  # LinuxServer.io images: run as your user so files stay editable.
+  lsio:
+    extends: base
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      UMASK: ${UMASK:-002}

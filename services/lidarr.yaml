@@ -1,0 +1,19 @@
+# Lidarr: finds, downloads and organises music.
+# Toggle: add "lidarr" (or "all") to COMPOSE_PROFILES in .env.
+services:
+  lidarr:
+    extends: { file: services/_base.yaml, service: lsio }
+    image: lscr.io/linuxserver/lidarr:latest
+    container_name: lidarr
+    profiles: [lidarr, all]
+    ports:
+      - ${BIND_ADDRESS:-127.0.0.1}:8686:8686
+    volumes:
+      - ${CONFIG_DIR:-./config}/lidarr:/config
+      # Whole data tree: one mount so imports are instant hardlinks, not copies.
+      - ${DATA_DIR:-./data}:/data
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://localhost:8686/ping]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
