@@ -1,0 +1,31 @@
+# VPN gateway. qBittorrent shares this container's network stack, so it can
+# only reach the internet through the tunnel. If the VPN drops, Gluetun's
+# firewall blocks traffic instead of leaking it.
+services:
+  gluetun:
+    extends: { file: services/_base.yaml, service: base }
+    image: ghcr.io/qdm12/gluetun:v3 # v3 line: fixes without breaking changes
+    container_name: gluetun
+    cap_add: [NET_ADMIN]
+    devices: [/dev/net/tun:/dev/net/tun]
+    environment:
+      VPN_SERVICE_PROVIDER: protonvpn
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:?set WIREGUARD_PRIVATE_KEY in .env}
+      SERVER_COUNTRIES: ${SERVER_COUNTRIES:-}
+      SERVER_CITIES: ${SERVER_CITIES:-}
+      PORT_FORWARD_ONLY: "on" # only P2P servers that support port forwarding
+      VPN_PORT_FORWARDING: "on"
+      # Gluetun >= 3.40 requires auth on its control server. The port-sync
+      # mod in qbittorrent uses this key over localhost; port 8000 is never
+      # published.
+      HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE: '{"auth":"apikey","apikey":"${GSP_GTN_API_KEY:?set GSP_GTN_API_KEY in .env}"}'
+    volumes:
+      - gluetun-config:/gluetun
+    ports:
+      # qBittorrent's Web UI is served from this network namespace.
+      - ${BIND_ADDRESS:-127.0.0.1}:${QBT_WEBUI_PORT:-8080}:${QBT_WEBUI_PORT:-8080}
+    # Healthcheck comes from the image and checks the tunnel itself.
+
+volumes:
+  gluetun-config:

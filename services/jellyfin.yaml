@@ -1,0 +1,18 @@
+# Jellyfin: media server that streams your library.
+# Toggle: add "jellyfin" (or "all") to COMPOSE_PROFILES in .env.
+services:
+  jellyfin:
+    extends: { file: services/_base.yaml, service: lsio }
+    image: lscr.io/linuxserver/jellyfin:latest
+    container_name: jellyfin
+    profiles: [jellyfin, all]
+    ports:
+      - ${BIND_ADDRESS:-127.0.0.1}:8096:8096
+    volumes:
+      - ${CONFIG_DIR:-./config}/jellyfin:/config
+      - ${DATA_DIR:-./data}/media:/data/media:ro
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://localhost:8096/health]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s

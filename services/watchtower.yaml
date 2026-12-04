@@ -1,0 +1,18 @@
+# Watchtower: pulls new images nightly and recreates containers that carry the
+# watchtower label (every service in this stack). Uses the maintained
+# nickfedor fork; the original containrrr image is no longer maintained.
+# It needs the Docker socket, which is root-equivalent on the host: only turn
+# it on if you accept that. Toggle: add "watchtower" to COMPOSE_PROFILES.
+# Deliberately not part of "all".
+services:
+  watchtower:
+    extends: { file: services/_base.yaml, service: base }
+    image: nickfedor/watchtower:latest
+    container_name: watchtower
+    profiles: [watchtower]
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_SCHEDULE: ${WATCHTOWER_SCHEDULE:-0 0 4 * * *}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

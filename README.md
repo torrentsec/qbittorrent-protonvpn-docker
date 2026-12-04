@@ -1,4 +1,3 @@
-
 <div align="right">
   <details>
     <summary >🌐 Language</summary>
@@ -24,229 +23,238 @@
         | <a href="https://openaitx.github.io/view.html?user=torrentsec&project=qbittorrent-protonvpn-docker&lang=tr">Türkçe</a>
         | <a href="https://openaitx.github.io/view.html?user=torrentsec&project=qbittorrent-protonvpn-docker&lang=vi">Tiếng Việt</a>
         | <a href="https://openaitx.github.io/view.html?user=torrentsec&project=qbittorrent-protonvpn-docker&lang=id">Bahasa Indonesia</a>
-        | <a href="https://openaitx.github.io/view.html?user=torrentsec&project=qbittorrent-protonvpn-docker&lang=as">অসমীয়া</
+        | <a href="https://openaitx.github.io/view.html?user=torrentsec&project=qbittorrent-protonvpn-docker&lang=as">অসমীয়া</a>
       </div>
     </div>
   </details>
 </div>
 
-# 🏰️ qBittorrent + ProtonVPN (WireGuard) in Docker (macOS)
+# qBittorrent + ProtonVPN + *arr stack in Docker
 
-**Securely run qBittorrent in Docker with ProtonVPN (WireGuard) using Gluetun, ensuring full VPN routing and automatic port forwarding for improved torrenting performance.**
+> [!WARNING]
+> **This repository is no longer maintained.** It is provided as-is and will not
+> receive updates, fixes or support. Issues and pull requests may not be
+> answered. You're welcome to fork it and adapt it to your needs.
 
-&#x20;
+A modular Docker Compose stack:
 
----
+- **Always on:** qBittorrent, with all of its traffic forced through ProtonVPN
+  (WireGuard) by [Gluetun](https://github.com/qdm12/gluetun). The VPN's
+  forwarded port is synced into qBittorrent automatically.
+- **Optional, turned on in `.env`:** Prowlarr, FlareSolverr, Sonarr, Radarr,
+  Lidarr, Bazarr, Jellyfin, Seerr and Watchtower.
 
-## 📌 Table of Contents
+## Contents
 
-1. [Overview](#overview)
-2. [Features](#features)
-3. [Prerequisites](#prerequisites)
-4. [Installation Guide](#installation-guide)
-   - [Install Docker](#install-docker)
-   - [Clone the Repository](#clone-the-repository)
-   - [Set Up the ](#set-up-the-env-file)[`.env`](#set-up-the-env-file)[ File](#set-up-the-env-file)
-   - [Configure Authentication](#configure-authentication)
-   - [Start the Containers](#start-the-containers)
-5. [Accessing qBittorrent Web UI](#accessing-qbittorrent-web-ui)
-6. [Security & Best Practices](#security--best-practices)
-7. [Troubleshooting](#troubleshooting)
-8. [License](#license)
-9. [Contributing](#contributing)
-10. [Support & Feedback](#support--feedback)
+- [Quick start](#quick-start)
+- [Choosing services](#choosing-services)
+- [How it fits together](#how-it-fits-together)
+- [Wiring the apps together](#wiring-the-apps-together)
+- [Configuration reference](#configuration-reference)
+- [Everyday commands](#everyday-commands)
+- [Troubleshooting](#troubleshooting)
+- [Upgrading from older versions](#upgrading-from-older-versions)
+- [Repository layout](#repository-layout)
 
----
+## Quick start
 
-## 🔹 Overview
-
-This setup ensures **qBittorrent only connects through ProtonVPN (WireGuard)** using **Gluetun**, preventing leaks and enhancing security.\
-It also **automates port forwarding** for better torrent speeds and **runs everything inside Docker** for easy management.
-
----
-
-## ✅ Features
-
-- **🔒 VPN-Enforced Torrenting** – No leaks, all traffic runs **inside** the VPN.
-- **⚡ Automatic Port Forwarding** – Ensures better speeds and improved peer connections.
-- **🌐 Local Web UI Access** – Easily control torrents via [`http://localhost:8080`](http://localhost:8080).
-- **📺 Fully Containerized** – Uses Docker for easy deployment, updates, and isolation.
-- **🔄 Resilient Setup** – Containers **auto-restart** if anything crashes.
-- Uses **separate storage** for incomplete and completed torrents
-- **Automatically updates containers using Watchtower** 🛠️
-
----
-
-## 🛠️ Prerequisites
-
-- **Docker Desktop** (macOS/Windows/Linux)
-- **Docker Compose** (bundled with Docker Desktop)
-- **ProtonVPN account** (Plus or Visionary required for WireGuard support)
-
----
-
-## 📂 Installation Guide
-
-### **1️⃣ Install Docker**
-
-Download and install **Docker Desktop** from [here](https://www.docker.com/products/docker-desktop/).\
-Ensure Docker is **running** before proceeding.
-
----
-
-### **2️⃣ Clone the Repository**
+You need Docker with the Compose plugin, v2.24 or newer, and a **paid**
+ProtonVPN plan. Port forwarding isn't available on the free plan.
 
 ```sh
 git clone https://github.com/torrentsec/qbittorrent-protonvpn-docker.git
 cd qbittorrent-protonvpn-docker
+./scripts/setup.sh
 ```
 
----
+`setup.sh` creates `.env`, generates the Gluetun API key, and creates the
+`config/` and `data/` folders with the right owner. It never overwrites
+anything, so you can re-run it safely.
 
-### **3️⃣ Set Up the **`.env`** File**
+1. **Get a WireGuard key.** Open
+   <https://account.proton.me/u/0/vpn/WireGuard>, enable **NAT-PMP (Port
+   Forwarding)**, and create a config for any server. Copy its `PrivateKey`
+   into `WIREGUARD_PRIVATE_KEY` in `.env`.
+2. **Pick your services.** Set `COMPOSE_PROFILES` in `.env` (see
+   [Choosing services](#choosing-services)).
+3. **Start the stack:**
 
-This project uses an `.env` file to store **sensitive configuration values** (which are ignored by Git for security).
+   ```sh
+   docker compose up -d
+   ```
 
-#### **Create Your **`.env`** File**
+4. **First login to qBittorrent.** Open <http://localhost:8080>. The user is
+   `admin`; get the temporary password with
+   `docker logs qbittorrent 2>&1 | grep -i password`. Then, under
+   **Tools → Options**:
+   - **Web UI:** set a permanent password. Then either enable **Bypass
+     authentication for clients on localhost**, or put the username and
+     password in `QBT_USERNAME` and `QBT_PASSWORD` in `.env`. The port-sync
+     mod needs one of the two.
+   - **Downloads:** set **Default Save Path** to `/data/torrents`. Enable
+     **Keep incomplete torrents in** and set it to
+     `/data/torrents/incomplete`.
 
-```sh
-cp .env.example .env
-nano .env
-```
+## Choosing services
 
-#### **Fill in the Following Variables**
+Each optional service is a [Compose profile](https://docs.docker.com/compose/how-tos/profiles/).
+List the ones you want, comma-separated, in `.env`:
 
 ```ini
-WIREGUARD_PRIVATE_KEY=your_private_key_here
-SERVER_COUNTRIES="United Kingdom"
-SERVER_CITIES="London"
-
-PUID=1000
-PGID=1000
-TZ=Europe/London
-
-GSP_GTN_API_KEY=your_random_api_key_here
-GSP_QBITTORRENT_PORT=your_forwarded_port_here
-
-#required if qBittorrent "Bypass authentication for clients on localhost" is disabled in qBittorrent webUI settings
-GSP_QBT_USERNAME=username 
-GSP_QBT_PASSWORD=password
-
-# download location i.e. /mnt/media/Downloads
-MNT_DOWNLOAD_LOCATION=/mnt/media/Downloads
-
-# optional - set equal to what is set as the download location in qBittorrent
-# download location set in qBittorrent default=downloads
-QBT_DOWNLOAD_LOCATION=/mnt/media/downloads
+COMPOSE_PROFILES=prowlarr,flaresolverr,sonarr,radarr,jellyfin,seerr
 ```
 
-Save and close (`CTRL + X`, then `Y`, then `ENTER`).
+`COMPOSE_PROFILES=all` turns on everything except Watchtower. After changing
+the list, run `docker compose up -d --remove-orphans`.
 
----
+| Profile        | What it does                                       | Web UI |
+|----------------|----------------------------------------------------|--------|
+| *(always on)*  | **qBittorrent** behind **Gluetun**                 | `:8080` |
+| `prowlarr`     | Indexer manager. Feeds every *arr app.             | `:9696` |
+| `flaresolverr` | Gets past Cloudflare challenges for some indexers. | internal only |
+| `sonarr`       | TV series                                          | `:8989` |
+| `radarr`       | Movies                                             | `:7878` |
+| `lidarr`       | Music                                              | `:8686` |
+| `bazarr`       | Subtitles for Sonarr and Radarr                    | `:6767` |
+| `jellyfin`     | Media server                                       | `:8096` |
+| `seerr`        | Request portal that sends requests to Sonarr and Radarr | `:5055` |
+| `watchtower`   | Nightly automatic image updates. Mounts the Docker socket, so it is opt-in only. | none |
 
-### **4️⃣ Start the Containers**
+Readarr isn't included because the project has been retired.
+
+## How it fits together
+
+```text
+             internet
+                ▲
+                │ WireGuard tunnel (kill switch)
+          ┌─────┴─────┐
+          │  gluetun  │◄── qbittorrent (shares gluetun's network)
+          └─────┬─────┘
+                │ docker network: reach qBittorrent at http://gluetun:8080
+  ┌─────────┬───┴─────┬─────────┬─────────┬──────────┬────────┐
+prowlarr  sonarr   radarr    lidarr    bazarr   jellyfin   seerr
+```
+
+- **Only torrent traffic goes through the VPN.** The other apps use your
+  normal connection. To send another service through the VPN, give it
+  `network_mode: service:gluetun` and move its `ports:` entry onto `gluetun`.
+- **One data folder means instant imports.** Everything follows the
+  [TRaSH Guides](https://trash-guides.info/File-and-Folder-Structure/) layout,
+  so Sonarr and Radarr hardlink finished downloads into the library instead of
+  copying them. Seeding keeps working and no extra disk space is used:
+
+  ```text
+  data/
+  ├── torrents/{incomplete,tv,movies,music}   ← qBittorrent sees only this part
+  └── media/{tv,movies,music}                 ← libraries (Jellyfin: read-only)
+  ```
+
+- **Web UIs are private by default.** They're published on `127.0.0.1`. Set
+  `BIND_ADDRESS=0.0.0.0` to reach them from other devices on your network.
+
+## Wiring the apps together
+
+Containers reach each other by service name. The one exception is
+qBittorrent, which you reach through **`gluetun`**.
+
+| In                  | Add                                    | Address |
+|---------------------|----------------------------------------|---------|
+| Sonarr/Radarr/Lidarr | Download client → qBittorrent         | Host `gluetun`, port `8080`, category `tv` / `movies` / `music` |
+| Sonarr/Radarr/Lidarr | Root folder                           | `/data/media/tv`, `/data/media/movies`, `/data/media/music` |
+| Prowlarr            | Settings → Apps → Sonarr, Radarr, …    | `http://sonarr:8989`, `http://radarr:7878`, … (Prowlarr server: `http://prowlarr:9696`) |
+| Prowlarr            | Settings → Indexers → FlareSolverr     | `http://flaresolverr:8191`, then tag the indexers that need it |
+| Bazarr              | Settings → Sonarr / Radarr             | Host `sonarr` / `radarr` |
+| Jellyfin            | Libraries                              | `/data/media/tv`, `/data/media/movies`, `/data/media/music` |
+| Seerr               | Jellyfin, Sonarr, Radarr               | `http://jellyfin:8096`, `sonarr`, `radarr` |
+
+Each app's API key is under **Settings → General** in that app.
+
+## Configuration reference
+
+All settings live in `.env`. The full list with comments is in
+[`.env.example`](.env.example).
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `COMPOSE_PROFILES` | *(empty)* | Optional services to run. |
+| `WIREGUARD_PRIVATE_KEY` | required | ProtonVPN WireGuard key with NAT-PMP enabled. |
+| `SERVER_COUNTRIES` / `SERVER_CITIES` | any | Server filters, comma-separated. |
+| `GSP_GTN_API_KEY` | required | Shared secret between Gluetun and the port-sync mod. |
+| `QBT_WEBUI_PORT` | `8080` | qBittorrent Web UI port. |
+| `QBT_USERNAME` / `QBT_PASSWORD` | *(empty)* | Optional qBittorrent login for the port-sync mod. |
+| `PUID` / `PGID` / `UMASK` | `1000` / `1000` / `002` | Owner and permissions of files the containers create. |
+| `TZ` | `Etc/UTC` | Timezone, for example `Europe/London`. |
+| `BIND_ADDRESS` | `127.0.0.1` | Host address the Web UIs are published on. |
+| `CONFIG_DIR` | `./config` | Per-app settings and databases. Back this up. |
+| `DATA_DIR` | `./data` | Torrents and media. Must be one filesystem for hardlinks to work. |
+| `WATCHTOWER_SCHEDULE` | `0 0 4 * * *` | When Watchtower checks for updates (6-field cron). |
+
+If you leave a required value empty, Compose stops with an error that names
+the variable.
+
+## Everyday commands
 
 ```sh
-docker-compose up -d
+docker compose up -d --remove-orphans   # start or apply .env changes
+docker compose ps                       # status and health
+docker compose logs -f gluetun          # follow one service's logs
+docker compose pull && docker compose up -d   # update every image
+docker compose down                     # stop (data and config are kept)
 ```
 
-🚀 **qBittorrent is now running securely through ProtonVPN!**
-
----
-
-## 📚 Accessing qBittorrent Web UI
-
-Once running, open:\
-📌 [**http://localhost:8080**](http://localhost:8080)\
-*(Default username: admin, password: check console for temporarily password)*
-
-Make sure to change your web UI password after the first login. Otherwise, the password will be randomly generated after every container restart.
-
----
-
-## 🛡️ Security & Best Practices
-
-1. **Keep **`.env`** Private**
-
-   - The `.gitignore` file **already prevents **`.env`** from being uploaded to GitHub.**
-
-2. **Verify VPN Connectivity Before Torrenting**
-
-   - Run `curl ifconfig.me` inside the container:
-     ```sh
-     docker exec -it qbittorrent curl ifconfig.me
-     ```
-   - ✅ **If the IP matches ProtonVPN**, it's working.
-   - ❌ **If it shows your real IP, something is wrong.**
-
----
-
-## 🛠️ Troubleshooting
-
-### **Check if VPN is Running**
+Check that the VPN is working:
 
 ```sh
-docker ps
+docker exec qbittorrent curl -s https://ipinfo.io/ip    # should be a ProtonVPN IP, not yours
+docker logs gluetun 2>&1 | grep -i "port forwarded"     # the port ProtonVPN forwarded
 ```
 
-If Gluetun isn’t running, restart everything:
+## Troubleshooting
 
-```sh
-docker-compose down && docker-compose up -d
+| Symptom | Things to check |
+|---------|-----------------|
+| `required variable ... is missing a value` | That variable is empty in `.env`. |
+| Gluetun keeps restarting or stays unhealthy | Run `docker logs gluetun`. Usually the key is wrong, or no port-forwarding server matches your country or city filter. |
+| No forwarded port in Gluetun's logs | The WireGuard config was made without **NAT-PMP**. Generate a new one and update the key. |
+| qBittorrent's port never updates | Check the port-sync messages in `docker logs qbittorrent`. A 401 from Gluetun means `GSP_GTN_API_KEY` doesn't match. A qBittorrent auth error means localhost bypass is off and `QBT_USERNAME`/`QBT_PASSWORD` aren't set. |
+| Sonarr or Radarr can't reach qBittorrent | Use host `gluetun`, not `qbittorrent`. |
+| Imports are copies, not hardlinks | `DATA_DIR` spans more than one filesystem, or an app has a different mount. Use the paths in [Wiring](#wiring-the-apps-together). |
+| `Permission denied` on config or data | Run `sudo chown -R $PUID:$PGID config data`, using your values. |
+| A Web UI is unreachable from another device | Set `BIND_ADDRESS=0.0.0.0` and run `docker compose up -d`. |
+
+## Upgrading from older versions
+
+1. Stop the old stack from the old checkout: `docker compose down`, or
+   `docker-compose down` if you used the old command.
+2. `git pull`, then run `./scripts/setup.sh`.
+3. Move your existing data into the new layout:
+   - qBittorrent settings: `mv qbittorrent config/qbittorrent`
+   - Downloads: move them into `data/torrents/`, then update the save paths in
+     qBittorrent. If you used `MNT_DOWNLOAD_LOCATION`, set `DATA_DIR` to the
+     parent folder instead.
+4. Compare your old `.env` with `.env.example`:
+   - **Renamed:** `GSP_QBT_USERNAME`/`GSP_QBT_PASSWORD` →
+     `QBT_USERNAME`/`QBT_PASSWORD`.
+   - **Removed:** `GLUETUN_USER`, `GLUETUN_PASS`, `GSP_QBITTORRENT_PORT`,
+     `MNT_DOWNLOAD_LOCATION` and `QBT_DOWNLOAD_LOCATION`.
+5. Watchtower is now opt-in. Add `watchtower` to `COMPOSE_PROFILES` if you
+   want it.
+
+## Repository layout
+
+```text
+compose.yaml          entry point: includes every module
+services/_base.yaml   shared defaults (restart, logging, TZ, PUID/PGID, labels)
+services/<name>.yaml  one file per service
+scripts/setup.sh      one-time setup (.env, API key, folders)
+.env.example          every setting, documented
 ```
 
-If qBittorrent reports permission denied when downloading:
+To add your own service, create `services/<name>.yaml` that
+`extends: { file: services/_base.yaml, service: lsio }` (or `base`), give it a
+profile, and add one line to `include:` in `compose.yaml`.
 
-set PUID/PGID correctly
-use the command "user" id to find PUID/PGID
+## License
 
-```sh
-root id
-```
-
-if not setting the port properly:
-
-uncomment this line in docker compose:
-- HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE='{"auth":"none"}'
-
-comment out this line:
- - HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"apikey","apikey":"${GSP_GTN_API_KEY:-randomapikey}"}
-
-NOTE: this is insecure and should be reenabled/debugged before using
-
-### **Verify qBittorrent is Using VPN**
-
-```sh
-docker exec -it qbittorrent curl ifconfig.me
-```
-
-🟢 If the IP matches ProtonVPN, it’s working.\
-🔴 If it shows your real IP, something is wrong.
-
-### **Check Logs for Errors**
-
-```sh
-docker logs -f gluetun
-```
-
-Look for **AUTH\_FAILED** or connection issues.
-
----
-
-## 💎 License
-
-This project is licensed under the **MIT License** – see the LICENSE file for details.
-
----
-
-## 💪 Contributing
-
-Contributions are welcome! If you have improvements or feedback, feel free to submit an issue or pull request.
-
----
-
-## 💬 Support & Feedback
-
-- If you found this helpful, give it a ⭐ star on GitHub!
-- Feedback & suggestions are always welcome.
-
+MIT. See [LICENSE](LICENSE).

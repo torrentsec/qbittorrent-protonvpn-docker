@@ -1,0 +1,19 @@
+# Radarr: finds, downloads and organises movies.
+# Toggle: add "radarr" (or "all") to COMPOSE_PROFILES in .env.
+services:
+  radarr:
+    extends: { file: services/_base.yaml, service: lsio }
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    profiles: [radarr, all]
+    ports:
+      - ${BIND_ADDRESS:-127.0.0.1}:7878:7878
+    volumes:
+      - ${CONFIG_DIR:-./config}/radarr:/config
+      # Whole data tree: one mount so imports are instant hardlinks, not copies.
+      - ${DATA_DIR:-./data}:/data
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://localhost:7878/ping]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s

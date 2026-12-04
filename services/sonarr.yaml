@@ -1,0 +1,19 @@
+# Sonarr: finds, downloads and organises TV series.
+# Toggle: add "sonarr" (or "all") to COMPOSE_PROFILES in .env.
+services:
+  sonarr:
+    extends: { file: services/_base.yaml, service: lsio }
+    image: lscr.io/linuxserver/sonarr:latest
+    container_name: sonarr
+    profiles: [sonarr, all]
+    ports:
+      - ${BIND_ADDRESS:-127.0.0.1}:8989:8989
+    volumes:
+      - ${CONFIG_DIR:-./config}/sonarr:/config
+      # Whole data tree: one mount so imports are instant hardlinks, not copies.
+      - ${DATA_DIR:-./data}:/data
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://localhost:8989/ping]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s

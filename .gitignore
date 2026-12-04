@@ -1,20 +1,20 @@
-# Ignore environment variables (credentials, API keys)
+# Secrets
 .env
-config.toml
-
-# Ignore VPN credentials and config files
-auth.txt
-protonvpn-*.conf
-wireguard.conf
+*.conf
 *.ovpn
+auth.txt
 
-# Ignore Docker volumes (optional, if you don't want them included)
-gluetun/
+# Runtime data created by the containers
+config/
+data/
+
+# Paths used by older versions of this repo
 qbittorrent/
+gluetun/
+downloads/
+incomplete/
 
-# Ignore macOS system files (if applicable)
+# OS / editor cruft
 .DS_Store
-
-# Ignore logs & temporary files
 *.log
 *.tmp

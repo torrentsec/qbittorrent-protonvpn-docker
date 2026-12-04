@@ -1,0 +1,38 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create a test .env
+        run: |
+          cp .env.example .env
+          sed -i 's/^WIREGUARD_PRIVATE_KEY=.*/WIREGUARD_PRIVATE_KEY=dummy/; s/^GSP_GTN_API_KEY=.*/GSP_GTN_API_KEY=dummy/' .env
+
+      - name: Core services only
+        run: docker compose config --quiet
+
+      - name: Every toggle on
+        run: docker compose --profile '*' config --quiet
+
+      - name: Missing secrets are rejected
+        run: |
+          if docker compose --env-file .env.example config --quiet 2>/dev/null; then
+            echo "Expected an error for empty WIREGUARD_PRIVATE_KEY / GSP_GTN_API_KEY" >&2
+            exit 1
+          fi
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck scripts/*.sh

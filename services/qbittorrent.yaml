@@ -1,0 +1,26 @@
+# Torrent client, routed entirely through gluetun.
+# Other containers reach its Web UI/API at http://gluetun:<QBT_WEBUI_PORT>.
+services:
+  qbittorrent:
+    extends: { file: services/_base.yaml, service: lsio }
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    network_mode: service:gluetun
+    depends_on:
+      gluetun:
+        condition: service_healthy
+        restart: true # re-attach to the new namespace if gluetun is recreated
+    environment:
+      WEBUI_PORT: ${QBT_WEBUI_PORT:-8080}
+      # Keeps qBittorrent's listening port equal to the forwarded VPN port.
+      DOCKER_MODS: ghcr.io/t-anc/gsp-qbittorent-gluetun-sync-port-mod:main
+      GSP_GTN_API_KEY: ${GSP_GTN_API_KEY:?set GSP_GTN_API_KEY in .env}
+      # Optional. Leave empty to use "Bypass authentication for clients on
+      # localhost" in qBittorrent instead.
+      GSP_QBT_USERNAME: ${QBT_USERNAME:-}
+      GSP_QBT_PASSWORD: ${QBT_PASSWORD:-}
+    volumes:
+      - ${CONFIG_DIR:-./config}/qbittorrent:/config
+      - ${DATA_DIR:-./data}/torrents:/data/torrents
+    ulimits:
+      nofile: { soft: 32768, hard: 65536 }

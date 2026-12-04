@@ -1,0 +1,17 @@
+# Prowlarr: manages indexers and pushes them to the other *arr apps.
+# Toggle: add "prowlarr" (or "all") to COMPOSE_PROFILES in .env.
+services:
+  prowlarr:
+    extends: { file: services/_base.yaml, service: lsio }
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    profiles: [prowlarr, all]
+    ports:
+      - ${BIND_ADDRESS:-127.0.0.1}:9696:9696
+    volumes:
+      - ${CONFIG_DIR:-./config}/prowlarr:/config
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://localhost:9696/ping]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s

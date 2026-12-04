@@ -1,0 +1,21 @@
+# Seerr: lets users request movies and shows, then hands them to Sonarr/Radarr.
+# Toggle: add "seerr" (or "all") to COMPOSE_PROFILES in .env.
+services:
+  seerr:
+    extends: { file: services/_base.yaml, service: base }
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    profiles: [seerr, all]
+    init: true
+    user: ${PUID:-1000}:${PGID:-1000}
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ports:
+      - ${BIND_ADDRESS:-127.0.0.1}:5055:5055
+    volumes:
+      - ${CONFIG_DIR:-./config}/seerr:/app/config
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://localhost:5055/api/v1/settings/public]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
