@@ -1,0 +1,19 @@
+name: Validate compose file
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config
+        run: |
+          cp .env.example .env
+          sed -i 's/^WIREGUARD_PRIVATE_KEY=.*/WIREGUARD_PRIVATE_KEY=dummy/; s/^GSP_GTN_API_KEY=.*/GSP_GTN_API_KEY=dummy/' .env
+          docker compose config --quiet

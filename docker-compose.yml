@@ -1,119 +1,73 @@
-# ──────────────────────────────────────────────────────────────────────
-# 📌 Docker Compose Configuration for Secure qBittorrent with VPN
-# ──────────────────────────────────────────────────────────────────────
-# ✅ Runs qBittorrent behind Gluetun (VPN) for security & privacy
-# ✅ Ensures all qBittorrent traffic is routed ONLY through the VPN
-# ✅ Exposes the Web UI (http://localhost:8080) properly
-# ✅ Uses a separate storage system for incomplete and completed torrents
-# ✅ Includes Watchtower for optional automatic container updates
-# ✅ Optimized for security, performance, and maintainability
-# ✅ Requires an `.env` file to store sensitive credentials (see README)
-# ──────────────────────────────────────────────────────────────────────
-
+# qBittorrent behind ProtonVPN (WireGuard) via Gluetun.
+#
+# - All qBittorrent traffic goes through Gluetun's network namespace, so if the
+#   VPN drops, Gluetun's firewall blocks traffic instead of leaking it.
+# - The port ProtonVPN forwards is synced into qBittorrent automatically by the
+#   GSP docker mod.
+# - All settings come from `.env` (copy `.env.example`). See README.md.
 
 services:
-
-  # ──────────────────────────────────────────────────────────────────────
-  # 🛡️ VPN CONTAINER (Gluetun) - Provides a secure connection via ProtonVPN
-  # ──────────────────────────────────────────────────────────────────────
   gluetun:
-    image: ghcr.io/qdm12/gluetun:latest  # Uses the latest Gluetun VPN image
-    container_name: gluetun  # Assigns a fixed name to the container for easy reference
-
-    restart: unless-stopped  # Ensures Gluetun restarts if it crashes
-
-    # ─── Networking Permissions ─────────────────────────────────────────
+    # Track the v3 major line: it gets fixes without surprise breaking changes.
+    image: ghcr.io/qdm12/gluetun:v3
+    container_name: gluetun
+    restart: unless-stopped
     cap_add:
-      - NET_ADMIN  # Grants networking privileges required for VPN operation
-
+      - NET_ADMIN
     devices:
-      - /dev/net/tun:/dev/net/tun  # Enables VPN tunneling inside the container
-
-    sysctls:
-      - net.ipv6.conf.all.disable_ipv6=1  # Disables IPv6 to prevent leaks
-
-    # ─── VPN Configuration ─────────────────────────────────────────────
+      - /dev/net/tun:/dev/net/tun
     environment:
-      - VPN_SERVICE_PROVIDER=protonvpn  # Specifies ProtonVPN as the VPN provider
-      - VPN_TYPE=wireguard  # Uses WireGuard as the VPN protocol
-      - WIREGUARD_PRIVATE_KEY=${WIREGUARD_PRIVATE_KEY}  # Private key for authentication (from .env)
-      - SERVER_COUNTRIES=${SERVER_COUNTRIES}  # Preferred VPN server country selection
-      - SERVER_CITIES=${SERVER_CITIES}  # (Optional) Restrict to a specific city
-      - VPN_PORT_FORWARDING=on  # Enables automatic port forwarding (needed for torrenting)
-      - TZ=${TZ}  # Sets the timezone for correct timestamps in logs
-      - QBT_WEBUI_ENABLED=true  # ✅ Ensures Web UI is always enabled
-
-    # ─── Persistent Storage ────────────────────────────────────────────
+      VPN_SERVICE_PROVIDER: protonvpn
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:?set WIREGUARD_PRIVATE_KEY in .env}
+      SERVER_COUNTRIES: ${SERVER_COUNTRIES:-}
+      SERVER_CITIES: ${SERVER_CITIES:-}
+      # Only pick P2P servers that support port forwarding.
+      PORT_FORWARD_ONLY: "on"
+      VPN_PORT_FORWARDING: "on"
+      # Since Gluetun 3.40 the control server requires authentication. The
+      # sync mod talks to it over localhost (shared network namespace) with
+      # this API key; port 8000 is not published to the host.
+      HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE: '{"auth":"apikey","apikey":"${GSP_GTN_API_KEY:?set GSP_GTN_API_KEY in .env}"}'
+      TZ: ${TZ:-Etc/UTC}
     volumes:
-      - gluetun-config:/gluetun  # Stores VPN configuration persistently
-
-    # ─── Exposed Ports ─────────────────────────────────────────────────
+      - gluetun-config:/gluetun
     ports:
-      - "8080:8080"  # ✅ Exposes qBittorrent Web UI to localhost
+      # qBittorrent's Web UI lives in this network namespace, so it is
+      # published here. Defaults to localhost only; set WEBUI_BIND=0.0.0.0
+      # in .env to reach it from other machines on your LAN.
+      - "${WEBUI_BIND:-127.0.0.1}:${WEBUI_PORT:-8080}:${WEBUI_PORT:-8080}"
+    # No healthcheck override: the Gluetun image ships its own, which checks
+    # the VPN tunnel itself rather than pinging a third-party website.
 
-    # ─── Health Check ──────────────────────────────────────────────────
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://google.com"]  # Checks if the VPN connection is active
-      interval: 30s  # Runs every 30 seconds
-      timeout: 10s  # Fails if it takes longer than 10 seconds
-      retries: 3  # Allows 3 failures before marking the container as unhealthy
-
-  # ──────────────────────────────────────────────────────────────────────
-  # 📂 TORRENT CLIENT (qBittorrent) - Secure Torrent Downloading & Seeding
-  # ──────────────────────────────────────────────────────────────────────
   qbittorrent:
-    image: lscr.io/linuxserver/qbittorrent:latest  # Uses the latest qBittorrent image
-    container_name: qbittorrent  # Assigns a fixed name to the container
-
-    restart: unless-stopped  # Ensures qBittorrent restarts if it crashes
-
-    # ─── Network Configuration ─────────────────────────────────────────
-    network_mode: "service:gluetun"  # 🔒 Ensures qBittorrent ONLY works through the VPN (Prevents leaks)
-    
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    restart: unless-stopped
+    # Share Gluetun's network stack: no route to the internet except the VPN.
+    network_mode: "service:gluetun"
     depends_on:
       gluetun:
-        condition: service_healthy  # Ensures qBittorrent starts only when the VPN is fully functional
-
-    # ─── qBittorrent Configuration ─────────────────────────────────────
+        condition: service_healthy
     environment:
-      - PUID=${PUID}  # User ID (ensures correct file permissions)
-      - PGID=${PGID}  # Group ID (ensures correct file ownership)
-      - TZ=${TZ}  # Timezone for logs and schedules
-      - WEBUI_PORT=8080  # Sets qBittorrent's Web UI to port 8080
-      - QBITTORRENT_INTERFACE=tun0  # 🔒 Forces all traffic through VPN interface
-     
-     # 🔄 Port Forwarding Mod (Syncs qBittorrent with Gluetun)
-      - DOCKER_MODS=ghcr.io/t-anc/gsp-qbittorent-gluetun-sync-port-mod:main
-      - GSP_GTN_API_KEY=${GSP_GTN_API_KEY:-randomapikey}  # API key for port forwarding updates
-      - GSP_QBITTORRENT_PORT=${GSP_QBITTORRENT_PORT:-53764}  # Torrenting port (auto-updated by Gluetun)
-      - GSP_MINIMAL_LOGS=false  # Enables full logs for debugging purposes
-    # ─── Persistent Storage ────────────────────────────────────────────
-    
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+      WEBUI_PORT: ${WEBUI_PORT:-8080}
+      # Keeps qBittorrent's listening port in sync with the forwarded port.
+      # Requires "Bypass authentication for clients on localhost" in
+      # qBittorrent (see README), or GSP_QBT_USERNAME / GSP_QBT_PASSWORD.
+      DOCKER_MODS: ghcr.io/t-anc/gsp-qbittorent-gluetun-sync-port-mod:main
+      GSP_GTN_API_KEY: ${GSP_GTN_API_KEY:?set GSP_GTN_API_KEY in .env}
+      GSP_MINIMAL_LOGS: "true"
     volumes:
-      - ./qbittorrent:/config   # Stores qBittorrent settings persistently
-      - ./incomplete:/incomplete  # ⚡ Temporary download location (reduces SSD wear)
-      - ./:/downloads  # ✅ Completed torrents move here
-
-    # ─── Performance Optimization ──────────────────────────────────────
+      - ./qbittorrent:/config
+      - ${DOWNLOADS_DIR:-./downloads}:/downloads
+      - ${INCOMPLETE_DIR:-./incomplete}:/incomplete
     ulimits:
       nofile:
         soft: 32768
-        hard: 65536  # Increases allowed open files (important for high-speed torrenting)
-
-  # ──────────────────────────────────────────────────────────────────────
-  # 🔄 WATCHTOWER - Automatically Updates Select Docker Containers
-  # ──────────────────────────────────────────────────────────────────────
-  watchtower:
-    image: containrrr/watchtower
-    container_name: watchtower
-    restart: unless-stopped
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - WATCHTOWER_CLEANUP=true  # Deletes old images after updating
-      - WATCHTOWER_POLL_INTERVAL=86400  # Checks for updates every 24 hours
-      - WATCHTOWER_LABEL_ENABLE=true  # Ensures only labeled containers are updated
+        hard: 65536
 
 volumes:
-  gluetun-config:  # Stores VPN settings
-  qbittorrent-config:  # Stores qBittorrent configuration
+  gluetun-config:
